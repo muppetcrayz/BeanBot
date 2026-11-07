@@ -20,6 +20,8 @@ class MagicBeans(commands.Cog) :
     uncommon_produce = ["silver eggplant", "bronze zucchini"]
     rare_produce = ["golden berry", "purple yam"]
 
+    golden_egg_legacy_name = "Giant bean stalk! Amazing!! You get a golden egg!"
+
     def __init__(self, bot):
 
         # Initialize
@@ -34,6 +36,14 @@ class MagicBeans(commands.Cog) :
     def read_data(self):
         with open(self.file_path) as json_file:
             self.bean_data = json.load(json_file)
+
+        # Normalize old harvest counts and merge eggs stored under the announcement.
+        for items in self.bean_data["Inventory"].values():
+            if self.golden_egg_legacy_name in items:
+                items["golden egg"] = items.get("golden egg", 0) + items.pop(self.golden_egg_legacy_name)
+            for item, count in items.items():
+                if isinstance(count, float) and count.is_integer():
+                    items[item] = int(count)
 
         json_file.close()
 
@@ -155,7 +165,7 @@ class MagicBeans(commands.Cog) :
 
             # Select a size and set the starting num obtained to the rarity / 2
             sizes = ["", "Giant ", "Large ", "Tiny ", ""]
-            num = bean["rarity"]/2
+            num = bean["rarity"] // 2
             sizes.remove("Giant ")
             option = random.choice(sizes)
             sizes.append("Giant ")
@@ -177,9 +187,12 @@ class MagicBeans(commands.Cog) :
                 option = ""
                 num = 1
 
+            # Every harvest awards a positive whole number of items.
+            num = max(1, int(num))
+
             # Say response
             await channel.send(f"{author.mention}'s mysterious magic bean plant has grown! Your plant grew: {option}{result}. You got {num} of them.")
-            inventory_item = f"{option.lower()}{result}"
+            inventory_item = "golden egg" if bean["rarity"] == stalk_rarity else f"{option.lower()}{result}"
             await self.add_inventory(author, inventory_item, num)
 
         # Save bean data
