@@ -1,3 +1,5 @@
 /.idea/*
 /data/*
 /src/.env
+.DS_Store
+__pycache__
