@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Keeps BeanBot running in the background on the Mac Studio. It starts at
+  login and has no terminal window that can be closed by mistake. If the
+  process exits or is killed (Activity Monitor, `kill`, a crash), launchd
+  starts it again. Only `launchctl bootout` (below) stops it for good.
+
+  Install (copy, don't symlink, because launchd reads the file at bootstrap),
+  after building .venv:
+    uv venv --python 3.13 --managed-python .venv
+    uv pip install --python .venv/bin/python -r requirements.txt
+    cp scripts/launchd/com.dturner.beanbot.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dturner.beanbot.plist
+
+  Restart after pulling new code (to pick up cog changes):
+    launchctl kickstart -k gui/$UID/com.dturner.beanbot
+
+  After editing this file, run `launchctl bootout` (below), then repeat the
+  cp and bootstrap lines.
+
+  Stop / uninstall:
+    launchctl bootout gui/$UID/com.dturner.beanbot
+    rm ~/Library/LaunchAgents/com.dturner.beanbot.plist
+
+  Is it up?  launchctl print gui/$UID/com.dturner.beanbot | grep -E 'state|pid|last exit'
+  Log:       ~/Library/Logs/beanbot.log
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.dturner.beanbot</string>
+
+  <!-- The repo's .venv, built on a uv-managed Python 3.13 (the version the
+       Windows server ran). This avoids Homebrew's python3, which
+       `brew upgrade` can replace with a new minor version at any time.
+       Running src/main.py by path puts src/ on sys.path, so `cogs.*` and
+       `vote` import, and load_dotenv() finds src/.env next to main.py. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/dan/Developer/BeanBot/.venv/bin/python</string>
+    <string>/Users/dan/Developer/BeanBot/src/main.py</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/dan/Developer/BeanBot</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- So print() output (e.g. "connected to Discord") reaches the log
+         right away instead of sitting in a buffer. -->
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Restart whenever it exits for any reason. This also handles the
+       network not being up yet at login: the bot fails to connect, exits,
+       and launchd tries again. -->
+  <key>KeepAlive</key>
+  <true/>
+  <!-- Wait at least 30 s between restarts, so a bad token or a broken cog
+       doesn't hammer Discord's login endpoint. -->
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/dan/Library/Logs/beanbot.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/dan/Library/Logs/beanbot.log</string>
+</dict>
+</plist>
